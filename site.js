@@ -279,6 +279,147 @@
   handleFormSubmit(doc.getElementById("creator-form"), "creator-success", "creator-error", "creator");
   handleFormSubmit(doc.getElementById("brand-form"), "brand-success", "brand-error", "brand");
 
+  // ---------- Loading screen: first page of a visit only ----------
+  (function () {
+    var root = doc.documentElement;
+    var loader = doc.getElementById("loader");
+    if (!loader || !root.classList.contains("loading")) return;
+    var done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      try { window.sessionStorage.setItem("mm-seen", "1"); } catch (e) {}
+      loader.classList.add("out");
+      root.classList.remove("loading");
+      // Restart the red cutter so the logo build is seen from the beginning.
+      var mark = doc.querySelector(".mark");
+      if (mark && mark.setCurrentTime) mark.setCurrentTime(0);
+      setTimeout(function () { loader.remove(); }, 700);
+    }
+    function ready() { setTimeout(finish, Math.max(0, 1500 - window.performance.now())); }
+    if (doc.readyState === "complete") ready();
+    else window.addEventListener("load", ready);
+    setTimeout(finish, 4000);
+  })();
+
+  // ---------- Motion and the match picker ----------
+  var calm = !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  (function () {
+    var nav = doc.querySelector(".nav");
+    var rail = doc.getElementById("rail");
+    var steps = doc.querySelectorAll(".steps li");
+    var queued = false;
+    function paint() {
+      queued = false;
+      if (nav) nav.classList.toggle("solid", window.scrollY > 24);
+      if (!rail || calm) return;
+      var vh = window.innerHeight;
+      var p = (vh * 0.82 - rail.getBoundingClientRect().top) / (vh * 0.5);
+      p = Math.max(0, Math.min(1, p));
+      rail.style.setProperty("--p", p.toFixed(3));
+      each(steps, function (li, i) { li.classList.toggle("done", p > 0.02 + i / 3); });
+    }
+    function queue() {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(paint);
+    }
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    paint();
+  })();
+
+  // The steel disc tips slightly toward the pointer.
+  (function () {
+    var stage = doc.getElementById("stage");
+    if (!stage || calm || !window.matchMedia("(hover: hover)").matches) return;
+    var disc = stage.firstElementChild;
+    var hero = doc.querySelector(".hero");
+    hero.addEventListener("pointermove", function (e) {
+      disc.style.setProperty("--ry", ((e.clientX / window.innerWidth - 0.5) * 12).toFixed(2) + "deg");
+      disc.style.setProperty("--rx", ((0.5 - e.clientY / window.innerHeight) * 10).toFixed(2) + "deg");
+    });
+    hero.addEventListener("pointerleave", function () {
+      disc.style.setProperty("--ry", "0deg");
+      disc.style.setProperty("--rx", "0deg");
+    });
+  })();
+
+  // On touch screens the photo nearest the middle turns to colour.
+  (function () {
+    if (!("IntersectionObserver" in window) || !window.matchMedia("(max-width: 860px), (hover: none)").matches) return;
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { en.target.classList.toggle("lit", en.isIntersecting); });
+    }, { rootMargin: "-38% 0px -38% 0px" });
+    each(doc.querySelectorAll(".panel"), function (p) { seen.observe(p); });
+  })();
+
+  (function () {
+    var box = doc.getElementById("match");
+    if (!box) return;
+    var svg = box.querySelector("svg");
+    var btns = Array.prototype.slice.call(box.querySelectorAll("button"));
+    var gear = box.querySelectorAll(".gear li");
+    var say = doc.getElementById("match-say");
+    var now = 2, timer = 0;
+
+    function fits(b) { return b.getAttribute("data-fits").split(" ").map(Number); }
+    function draw() {
+      var o = box.getBoundingClientRect();
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      [false, true].forEach(function (hot) {
+        btns.forEach(function (b, i) {
+          if ((i === now) !== hot) return;
+          var a = b.getBoundingClientRect();
+          fits(b).forEach(function (g) {
+            var c = gear[g].getBoundingClientRect();
+            var x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top;
+            var x2 = c.left - o.left, y2 = c.top + c.height / 2 - o.top;
+            var dy = Math.abs(y2 - y1), run = Math.max(0, (x2 - x1 - dy) / 2);
+            var pts = run > 0
+              ? [x1, y1, x1 + run, y1, x2 - run, y2, x2, y2]
+              : [x1, y1, x1 + 8, y1, x2 - 8, y2, x2, y2];
+            var path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", "M" + pts.join(" "));
+            if (hot) { path.setAttribute("class", "hot"); path.setAttribute("pathLength", "1"); }
+            svg.appendChild(path);
+          });
+        });
+      });
+    }
+    function pick(i) {
+      now = i;
+      var on = fits(btns[i]);
+      btns.forEach(function (b, n) { b.setAttribute("aria-pressed", n === i ? "true" : "false"); });
+      each(gear, function (li, n) { li.classList.toggle("hot", on.indexOf(n) > -1); });
+      if (say) say.textContent = btns[i].getAttribute("data-say");
+      draw();
+    }
+    function stop() { window.clearInterval(timer); timer = -1; if (say) say.setAttribute("aria-live", "polite"); }
+    btns.forEach(function (b, i) { b.addEventListener("click", function () { stop(); pick(i); }); });
+    box.addEventListener("focusin", stop);
+    each(doc.querySelectorAll(".panel"), function (p) {
+      p.addEventListener("click", function () {
+        btns.forEach(function (b, i) {
+          if (b.getAttribute("data-niche") === p.getAttribute("data-niche")) { stop(); pick(i); }
+        });
+      });
+    });
+    pick(0);
+    if ("ResizeObserver" in window) new ResizeObserver(draw).observe(box);
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(draw);
+    // Cycles by itself while on screen, until someone picks a channel.
+    if (!calm && "IntersectionObserver" in window) {
+      if (say) say.setAttribute("aria-live", "off");
+      new IntersectionObserver(function (en) {
+        if (timer === -1) return;
+        window.clearInterval(timer);
+        timer = en[0].isIntersecting ? window.setInterval(function () { pick((now + 1) % btns.length); }, 3800) : 0;
+      }, { threshold: 0.4 }).observe(box);
+    }
+  })();
+
   // ---------- Email links ----------
   // The address is not written in the HTML, so simple scrapers can't harvest it.
   // Script joins the two halves and turns each placeholder into a mailto link.
