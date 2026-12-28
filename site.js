@@ -49,23 +49,29 @@
     setTimeout(revealInView, 1200);
   })();
 
-  // ---------- FAQ accordion ----------
-  each(doc.querySelectorAll(".faq-item"), function (item) {
-    var btn = item.querySelector(".faq-q");
-    var panel = item.querySelector(".faq-a");
-    if (!btn || !panel) return;
+  // ---------- Questions: brand / creator switch, one answer open per list ----------
+  each(doc.querySelectorAll(".faq-q"), function (btn) {
     btn.addEventListener("click", function () {
-      var isOpen = item.classList.contains("open");
-      each(doc.querySelectorAll(".faq-item.open"), function (other) {
-        other.classList.remove("open");
-        other.querySelector(".faq-a").style.maxHeight = null;
-        other.querySelector(".faq-q").setAttribute("aria-expanded", "false");
+      var item = btn.closest(".faq-item");
+      var open = !item.classList.contains("open");
+      each(item.parentNode.children, function (other) {
+        var on = other === item && open;
+        other.classList.toggle("open", on);
+        other.querySelector(".faq-q").setAttribute("aria-expanded", on ? "true" : "false");
       });
-      if (!isOpen) {
-        item.classList.add("open");
-        panel.style.maxHeight = panel.scrollHeight + "px";
-        btn.setAttribute("aria-expanded", "true");
-      }
+    });
+  });
+  each(doc.querySelectorAll("[data-faq]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var kind = btn.getAttribute("data-faq");
+      each(doc.querySelectorAll("[data-faq]"), function (b) {
+        var on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      each(doc.querySelectorAll("[data-faq-list]"), function (list) {
+        list.classList.toggle("active", list.getAttribute("data-faq-list") === kind);
+      });
     });
   });
 
@@ -109,7 +115,7 @@
   }
 
   // ---------- Work with us tabs ----------
-  var tabBtns = Array.prototype.slice.call(doc.querySelectorAll(".tab-btn"));
+  var tabBtns = Array.prototype.slice.call(doc.querySelectorAll("[data-tab]"));
   var workSection = doc.getElementById("work-with-us");
 
   function selectTab(kind, moveFocus) {
